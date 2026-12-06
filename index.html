@@ -13,7 +13,7 @@ const W=1200,H=800,canvas=document.getElementById("game"),ctx=canvas.getContext(
 for(const [key,file] of Object.entries({background:"background.png",human:"human.png",player:"player.png",zombie:"zombie.png",antidote:"antidote.png",shield:"shield.png"})){images[key]=new Image();images[key].src=file}
 const C={white:"#fff",red:"#f54555",green:"#37dc64",yellow:"#ffdc46",cyan:"#46dcf5"};
 const obstacles=[{x:170,y:245,w:95,h:18},{x:420,y:145,w:18,h:110},{x:720,y:270,w:130,h:18},{x:930,y:475,w:18,h:115},{x:350,y:590,w:150,h:18}];
-let player,humans,zombies,powers,particles,health,score,bites,poison,shield,elapsed,gameOver,paused,best,last=0,spawnZombie=0,spawnPower=0,pointer=null,settingsOpen=false;
+let player,humans,zombies,powers,particles,health,score,bites,poison,shield,elapsed,gameOver,paused,best,last=0,spawnZombie=0,spawnPower=0,pointer=null,settingsOpen=false,shakeTime=0;
 let soundEnabled=true,soundVolume=0.55,difficulty="normal",audioContext=null;let gameSpeed="normal",zombieStrength="normal",humanRate="normal",graphicsQuality="medium",particlesEnabled=true,screenShake=false,touchSensitivity=9,reduceFlash=false;
 try{soundEnabled=localStorage.getItem("heSound")!=="off";soundVolume=Number(localStorage.getItem("heVolume")??55)/100;difficulty=localStorage.getItem("heDifficulty")||"normal"}catch{}
 const el=id=>document.getElementById(id),soundToggle=el("soundToggle"),volumeControl=el("volumeControl"),difficultyControl=el("difficultyControl"),settingsPanel=el("settingsPanel");
@@ -29,7 +29,7 @@ function reset(){player={x:W/2,y:H/2,r:25};humans=Array.from({length:12},()=>({.
 function burst(x,y,color){if(!particlesEnabled||reduceFlash)return;for(let i=0;i<(graphicsQuality==="low"?5:graphicsQuality==="high"?22:14);i++)particles.push({x,y,vx:rand(-150,150),vy:rand(-150,150),life:.5,color})}
 function overlapRect(x,y,r,o){return x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h}
 function update(dt){
- if(gameOver||paused||settingsOpen)return;elapsed+=dt;let dx=0,dy=0;
+ if(gameOver||paused||settingsOpen)return;elapsed+=dt;shakeTime=Math.max(0,shakeTime-dt);let dx=0,dy=0;
  if(keys.ArrowLeft||keys.a)dx--;if(keys.ArrowRight||keys.d)dx++;if(keys.ArrowUp||keys.w)dy--;if(keys.ArrowDown||keys.s)dy++;
  if(dx||dy){const n=Math.hypot(dx,dy);const speed=310*(gameSpeed==="slow"?.8:gameSpeed==="fast"?1.25:1);player.x+=dx/n*speed*dt;player.y+=dy/n*speed*dt}else if(pointer){player.x+=(pointer.x-player.x)*Math.min(1,touchSensitivity*dt);player.y+=(pointer.y-player.y)*Math.min(1,touchSensitivity*dt)}
  player.x=Math.max(32,Math.min(W-32,player.x));player.y=Math.max(115,Math.min(H-32,player.y));
@@ -41,7 +41,7 @@ function update(dt){
  if(score>=50&&zombies.length<7){spawnZombie+=dt;if(spawnZombie>(difficulty==="easy"?1.8:difficulty==="hard"?.8:1.2)){const m=difficulty==="easy"?.8:difficulty==="hard"?1.25:1;zombies.push({...spawn(),speed:rand(85,130)*m*(zombieStrength==="weak"?.8:zombieStrength==="strong"?1.3:1),life:12});spawnZombie=0}}
  if(powers.length<3){spawnPower+=dt;if(spawnPower>8){powers.push({...spawn(),kind:Math.random()<.5?"antidote":"shield",phase:rand(0,7)});spawnPower=0}}
  for(let i=humans.length-1;i>=0;i--)if(dist(player,humans[i])<player.r+17){let h=humans[i];humans.splice(i,1);score+=10;playSound("collect");burst(h.x,h.y,C.yellow);if(humans.length<(humanRate==="low"?8:humanRate==="high"?20:12))humans.push({...spawn(),speed:rand(65,115),angle:rand(0,7),turn:1})}
- for(let i=zombies.length-1;i>=0;i--)if(dist(player,zombies[i])<player.r+24){let z=zombies[i];zombies.splice(i,1);if(shield<=0){bites++;poison=4.5;health-=8;playSound("bite")}burst(z.x,z.y,C.green)}
+ for(let i=zombies.length-1;i>=0;i--)if(dist(player,zombies[i])<player.r+24){let z=zombies[i];zombies.splice(i,1);if(shield<=0){bites++;poison=4.5;health-=8;shakeTime=.25;playSound("bite")}burst(z.x,z.y,C.green)}
  if(poison>0){if(shield<=0)health-=5*Math.min(dt,poison);poison=Math.max(0,poison-dt)}shield=Math.max(0,shield-dt);health=Math.max(0,health);
  for(let i=powers.length-1;i>=0;i--)if(dist(player,powers[i])<43){let p=powers[i];powers.splice(i,1);playSound("power");if(p.kind==="antidote"){poison=0;bites=Math.max(0,bites-1);burst(p.x,p.y,C.cyan)}else{shield=7;burst(p.x,p.y,C.green)}}
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
@@ -51,7 +51,7 @@ function update(dt){
 function drawImage(key,x,y,w,h){const im=images[key];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x-w/2,y-h/2,w,h);else{ctx.fillStyle=key==="zombie"?"#56b86c":key==="human"?"#e7c99b":"#3b8bd8";ctx.beginPath();ctx.arc(x,y,Math.min(w,h)/2,0,Math.PI*2);ctx.fill()}}
 function text(t,x,y,size,color,align){ctx.fillStyle=color||C.white;ctx.font="bold "+size+"px Arial";ctx.textAlign=align||"left";ctx.fillText(t,x,y)}
 function render(){
- ctx.clearRect(0,0,W,H);if(images.background?.complete&&images.background.naturalWidth)ctx.drawImage(images.background,0,0,W,H);else{ctx.fillStyle="#183039";ctx.fillRect(0,0,W,H)}
+ ctx.clearRect(0,0,W,H);ctx.save();if(screenShake&&shakeTime>0)ctx.translate(rand(-5,5),rand(-5,5));if(images.background?.complete&&images.background.naturalWidth)ctx.drawImage(images.background,0,0,W,H);else{ctx.fillStyle="#183039";ctx.fillRect(0,0,W,H)}
  ctx.fillStyle="rgba(5,15,22,.34)";ctx.fillRect(0,0,W,H);ctx.strokeStyle="rgba(70,140,145,.25)";ctx.lineWidth=1;
  if(graphicsQuality!=="low"){for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,100);ctx.lineTo(x,H);ctx.stroke()}for(let y=100;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}}
  for(const o of obstacles){ctx.fillStyle="#4b555a";ctx.strokeStyle="#96a5a5";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(o.x,o.y,o.w,o.h,8);ctx.fill();ctx.stroke()}
