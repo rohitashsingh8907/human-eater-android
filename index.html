@@ -55,7 +55,7 @@ function render(){
 }
 const keys={};function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(gameOver){reset();return}if(paused){paused=false;return}pointer=point(e)});
-canvas.addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch")pointer=point(e)});canvas.addEventListener("pointerup",()=>{pointer=null});
+canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.buttons||e.pointerType==="touch")pointer=point(e)});canvas.addEventListener("pointerup",()=>{pointer=null});
 window.addEventListener("keydown",e=>{keys[e.key]=true;if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();if(e.key==="Escape"&&!gameOver)paused=!paused;if(e.key.toLowerCase()==="r")reset()});
 window.addEventListener("keyup",e=>keys[e.key]=false);
 function frame(t){let dt=Math.min((t-last)/1000||0,.05);last=t;update(dt);render();requestAnimationFrame(frame)}reset();requestAnimationFrame(frame);
