@@ -78,7 +78,9 @@ selected_setting = 0
 music_volume = 0.25
 sfx_volume = 0.55
 difficulty = 1  # 0=Easy, 1=Normal, 2=Hard
-control_mode = 0  # 0=Mouse, 1=Keyboard
+control_mode = 0  # 0=Mouse/touch, 1=Keyboard
+# Android sends normalized finger coordinates through SDL/Pygame.
+touch_target = None
 fullscreen = False
 background_theme = 0  # 0=Night, 1=Forest, 2=Desert
 death_sound_played = False
@@ -265,6 +267,11 @@ while running:
     elapsed += dt
 
     for event in pygame.event.get():
+        if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            touch_target = (event.x * WIDTH, event.y * HEIGHT)
+        elif event.type == pygame.FINGERUP:
+            touch_target = None
+
         if event.type == pygame.KEYDOWN:
          if event.key == pygame.K_F5:
             pygame.quit()
@@ -316,7 +323,10 @@ while running:
                 player_x += move_x / length * speed * dt
                 player_y += move_y / length * speed * dt
         else:
-            mx, my = pygame.mouse.get_pos()
+            if touch_target is not None:
+                mx, my = touch_target
+            else:
+                mx, my = pygame.mouse.get_pos()
             player_x += (mx - player_x) * min(1, 9 * dt)
             player_y += (my - player_y) * min(1, 9 * dt)
 
