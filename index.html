@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#101d25"><title>HUMAN EATER – SURVIVAL</title>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b141b;color:#fff;font-family:Arial,sans-serif;touch-action:none}#game{display:block;width:100vw;height:100dvh;object-fit:contain;background:#101d25}#hint{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;color:#d3e0e2;text-shadow:0 2px 3px #000;white-space:nowrap;pointer-events:none}</style></head>
+<body><canvas id="game" width="1200" height="800" aria-label="Human Eater Survival game"></canvas><div id="hint">MOVE: mouse, touch and drag, WASD or arrow keys · ESC: pause · R: restart</div>
+<script>
+(()=>{
+"use strict";
+const W=1200,H=800,canvas=document.getElementById("game"),ctx=canvas.getContext("2d"),images={};
+for(const [key,file] of Object.entries({background:"background.png",human:"human.png",player:"player.png",zombie:"zombie.png",antidote:"antidote.png",shield:"shield.png"})){images[key]=new Image();images[key].src=file}
+const C={white:"#fff",red:"#f54555",green:"#37dc64",yellow:"#ffdc46",cyan:"#46dcf5"};
+const obstacles=[{x:170,y:245,w:95,h:18},{x:420,y:145,w:18,h:110},{x:720,y:270,w:130,h:18},{x:930,y:475,w:18,h:115},{x:350,y:590,w:150,h:18}];
+let player,humans,zombies,powers,particles,health,score,bites,poison,shield,elapsed,gameOver,paused,best,last=0,spawnZombie=0,spawnPower=0,pointer=null;
+try{best=Number(localStorage.getItem("humanEaterBest")||0)}catch{best=0}
+const rand=(a,b)=>a+Math.random()*(b-a),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function spawn(){let p;for(let i=0;i<30;i++){p={x:rand(65,W-65),y:rand(125,H-65)};if(!obstacles.some(o=>p.x>o.x-30&&p.x<o.x+o.w+30&&p.y>o.y-30&&p.y<o.y+o.h+30))return p}return p}
+function reset(){player={x:W/2,y:H/2,r:25};humans=Array.from({length:12},()=>({...spawn(),speed:rand(65,115),angle:rand(0,Math.PI*2),turn:rand(.5,2)}));zombies=[];powers=[];particles=[];health=100;score=0;bites=0;poison=0;shield=0;elapsed=0;gameOver=false;paused=false;spawnZombie=0;spawnPower=0}
+function burst(x,y,color){for(let i=0;i<14;i++)particles.push({x,y,vx:rand(-150,150),vy:rand(-150,150),life:.5,color})}
+function overlapRect(x,y,r,o){return x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h}
+function update(dt){
+ if(gameOver||paused)return;elapsed+=dt;let dx=0,dy=0;
+ if(keys.ArrowLeft||keys.a)dx--;if(keys.ArrowRight||keys.d)dx++;if(keys.ArrowUp||keys.w)dy--;if(keys.ArrowDown||keys.s)dy++;
+ if(dx||dy){const n=Math.hypot(dx,dy);player.x+=dx/n*310*dt;player.y+=dy/n*310*dt}else if(pointer){player.x+=(pointer.x-player.x)*Math.min(1,9*dt);player.y+=(pointer.y-player.y)*Math.min(1,9*dt)}
+ player.x=Math.max(32,Math.min(W-32,player.x));player.y=Math.max(115,Math.min(H-32,player.y));
+ for(const o of obstacles)if(overlapRect(player.x,player.y,player.r,o)){const cx=Math.max(o.x,Math.min(player.x,o.x+o.w)),cy=Math.max(o.y,Math.min(player.y,o.y+o.h)),a=player.x-cx,b=player.y-cy,n=Math.hypot(a,b)||1;player.x=cx+a/n*(player.r+1);player.y=cy+b/n*(player.r+1)}
+ for(const h of humans){h.turn-=dt;let d=Math.hypot(player.x-h.x,player.y-h.y);if(d<190)h.angle=Math.atan2(h.y-player.y,h.x-player.x);else if(h.turn<=0){h.angle+=rand(-1.5,1.5);h.turn=rand(.6,2)}
+ let nx=h.x+Math.cos(h.angle)*h.speed*dt,ny=h.y+Math.sin(h.angle)*h.speed*dt;if(obstacles.some(o=>overlapRect(nx,ny,17,o)))h.angle+=Math.PI;else{h.x=nx;h.y=ny}
+ if(h.x<30||h.x>W-30)h.angle=Math.PI-h.angle;if(h.y<110||h.y>H-30)h.angle=-h.angle;h.x=Math.max(30,Math.min(W-30,h.x));h.y=Math.max(110,Math.min(H-30,h.y))}
+ for(const z of zombies){let d=Math.hypot(player.x-z.x,player.y-z.y)||1;z.x+=(player.x-z.x)/d*z.speed*dt;z.y+=(player.y-z.y)/d*z.speed*dt;z.life-=dt}zombies=zombies.filter(z=>z.life>0);
+ if(score>=50&&zombies.length<7){spawnZombie+=dt;if(spawnZombie>1.2){zombies.push({...spawn(),speed:rand(85,130),life:12});spawnZombie=0}}
+ if(powers.length<3){spawnPower+=dt;if(spawnPower>8){powers.push({...spawn(),kind:Math.random()<.5?"antidote":"shield",phase:rand(0,7)});spawnPower=0}}
+ for(let i=humans.length-1;i>=0;i--)if(dist(player,humans[i])<player.r+17){let h=humans[i];humans.splice(i,1);score+=10;burst(h.x,h.y,C.yellow);humans.push({...spawn(),speed:rand(65,115),angle:rand(0,7),turn:1})}
+ for(let i=zombies.length-1;i>=0;i--)if(dist(player,zombies[i])<player.r+24){let z=zombies[i];zombies.splice(i,1);if(shield<=0){bites++;poison=4.5;health-=8}burst(z.x,z.y,C.green)}
+ if(poison>0){if(shield<=0)health-=5*Math.min(dt,poison);poison=Math.max(0,poison-dt)}shield=Math.max(0,shield-dt);health=Math.max(0,health);
+ for(let i=powers.length-1;i>=0;i--)if(dist(player,powers[i])<43){let p=powers[i];powers.splice(i,1);if(p.kind==="antidote"){poison=0;bites=Math.max(0,bites-1);burst(p.x,p.y,C.cyan)}else{shield=7;burst(p.x,p.y,C.green)}}
+ for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
+ if(score>best){best=score;try{localStorage.setItem("humanEaterBest",String(best))}catch{}}
+ if(health<=0||bites>=5)gameOver=true;
+}
+function drawImage(key,x,y,w,h){const im=images[key];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x-w/2,y-h/2,w,h);else{ctx.fillStyle=key==="zombie"?"#56b86c":key==="human"?"#e7c99b":"#3b8bd8";ctx.beginPath();ctx.arc(x,y,Math.min(w,h)/2,0,Math.PI*2);ctx.fill()}}
+function text(t,x,y,size,color,align){ctx.fillStyle=color||C.white;ctx.font="bold "+size+"px Arial";ctx.textAlign=align||"left";ctx.fillText(t,x,y)}
+function render(){
+ ctx.clearRect(0,0,W,H);if(images.background?.complete&&images.background.naturalWidth)ctx.drawImage(images.background,0,0,W,H);else{ctx.fillStyle="#183039";ctx.fillRect(0,0,W,H)}
+ ctx.fillStyle="rgba(5,15,22,.34)";ctx.fillRect(0,0,W,H);ctx.strokeStyle="rgba(70,140,145,.25)";ctx.lineWidth=1;
+ for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,100);ctx.lineTo(x,H);ctx.stroke()}for(let y=100;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ for(const o of obstacles){ctx.fillStyle="#4b555a";ctx.strokeStyle="#96a5a5";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(o.x,o.y,o.w,o.h,8);ctx.fill();ctx.stroke()}
+ for(const h of humans)drawImage("human",h.x,h.y,55,65);for(const z of zombies)drawImage("zombie",z.x,z.y,64,82);
+ for(const p of powers){let bob=Math.sin(elapsed*4+p.phase)*5;drawImage(p.kind,p.x,p.y+bob,50,50);ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y+bob,27,0,Math.PI*2);ctx.stroke()}
+ if(shield>0){ctx.strokeStyle=C.green;ctx.lineWidth=4;ctx.beginPath();ctx.arc(player.x,player.y,42,0,Math.PI*2);ctx.stroke()}drawImage("player",player.x,player.y,64,64);
+ for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/.5);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(1,5*p.life/.5),0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ ctx.fillStyle="rgba(5,10,18,.78)";ctx.fillRect(12,10,345,205);ctx.fillStyle="#501923";ctx.fillRect(22,20,300,24);ctx.fillStyle=C.green;ctx.fillRect(22,20,300*health/100,24);ctx.strokeStyle="#fff";ctx.strokeRect(22,20,300,24);
+ text("HEALTH: "+Math.ceil(health)+"/100",22,69,22);text("SCORE: "+score,22,99,22,C.yellow);text("BEST: "+best,22,129,22,C.yellow);text("ZOMBIE BITES: "+bites+"/5",22,159,20,C.green);
+ if(poison>0)text("POISONED: "+poison.toFixed(1)+"s",22,188,17,C.red);if(shield>0)text("SHIELD: "+shield.toFixed(1)+"s",22,211,17,C.green);
+ text("ANTIDOTE: clears poison + removes 1 bite",W-18,32,17,C.cyan,"right");text("SHIELD: blocks bites for 7 seconds",W-18,58,17,C.green,"right");text("ESC: Pause",W-18,84,17,C.white,"right");
+ if(gameOver||paused){ctx.fillStyle="rgba(4,8,16,.82)";ctx.fillRect(0,0,W,H);text(gameOver?"GAME OVER!":"PAUSED",W/2,H/2-55,62,gameOver?C.red:C.yellow,"center");text("FINAL SCORE: "+score,W/2,H/2,28,C.white,"center");text("PRESS R OR TAP TO RESTART",W/2,H/2+58,22,C.yellow,"center")}
+}
+const keys={};function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(gameOver){reset();return}if(paused){paused=false;return}pointer=point(e)});
+canvas.addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch")pointer=point(e)});canvas.addEventListener("pointerup",()=>{pointer=null});
+window.addEventListener("keydown",e=>{keys[e.key]=true;if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();if(e.key==="Escape"&&!gameOver)paused=!paused;if(e.key.toLowerCase()==="r")reset()});
+window.addEventListener("keyup",e=>keys[e.key]=false);
+function frame(t){let dt=Math.min((t-last)/1000||0,.05);last=t;update(dt);render();requestAnimationFrame(frame)}reset();requestAnimationFrame(frame);
+})();
+</script></body></html>
