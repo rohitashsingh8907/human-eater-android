@@ -9,6 +9,7 @@ on:
       - "main.py"
       - "*.png"
       - "highscore.txt"
+      - "p4a-recipes/**"
       - ".github/workflows/android.yml"
 
 permissions:
