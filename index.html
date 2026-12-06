@@ -24,6 +24,21 @@ function syncAdvanced(){soundToggle.checked=soundEnabled;volumeControl.value=sou
 function saveAdvanced(){try{localStorage.setItem("heAdvancedSettings",JSON.stringify({soundEnabled,soundVolume,difficulty,gameSpeed,zombieStrength,humanRate,graphicsQuality,particlesEnabled,screenShake,touchSensitivity,reduceFlash}))}catch{}}
 loadAdvanced();syncAdvanced();
 function playSound(kind){if(!soundEnabled||soundVolume<=0)return;try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;if(!audioContext)audioContext=new Audio();if(audioContext.state==="suspended")audioContext.resume();const now=audioContext.currentTime;const notes=kind==="collect"?[660,880]:kind==="bite"?[150,95]:kind==="power"?[520,780,1040]:kind==="over"?[330,220,110]:[440];notes.forEach((hz,i)=>{const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type=kind==="bite"?"sawtooth":"sine";osc.frequency.setValueAtTime(hz,now+i*.09);gain.gain.setValueAtTime(.0001,now+i*.09);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,soundVolume*.12),now+i*.09+.015);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.09+.13);osc.connect(gain);gain.connect(audioContext.destination);osc.start(now+i*.09);osc.stop(now+i*.09+.14)})}catch{}}
+const bgMusic = el("bgMusic");
+let musicStarted = false;
+
+bgMusic.volume = 0.35;
+
+function startBackgroundMusic() {
+  if (musicStarted) return;
+
+  bgMusic.play().then(() => {
+    musicStarted = true;
+  }).catch(() => {});
+}
+
+window.addEventListener("pointerdown", startBackgroundMusic);
+window.addEventListener("keydown", startBackgroundMusic);
 try{best=Number(localStorage.getItem("humanEaterBest")||0)}catch{best=0}
 const rand=(a,b)=>a+Math.random()*(b-a),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function spawn(){let p;for(let i=0;i<30;i++){p={x:rand(65,W-65),y:rand(125,H-65)};if(!obstacles.some(o=>p.x>o.x-30&&p.x<o.x+o.w+30&&p.y>o.y-30&&p.y<o.y+o.h+30))return p}return p}
