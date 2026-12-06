@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#101d25"><title>HUMAN EATER – SURVIVAL</title>
-<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b141b;color:#fff;font-family:Arial,sans-serif;touch-action:none}#game{display:block;width:100vw;height:100dvh;object-fit:contain;background:#101d25}#hint{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;color:#d3e0e2;text-shadow:0 2px 3px #000;white-space:nowrap;pointer-events:none}</style></head>
-<body><canvas id="game" width="1200" height="800" aria-label="Human Eater Survival game"></canvas><div id="hint">MOVE: touch and drag, WASD or arrow keys · ESC: pause · R: restart</div>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b141b;color:#fff;font-family:Arial,sans-serif;touch-action:none}#game{display:block;width:100vw;height:100dvh;object-fit:contain;background:#101d25}#hint{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;color:#d3e0e2;text-shadow:0 2px 3px #000;white-space:nowrap;pointer-events:none}#settingsBtn{position:fixed;top:14px;right:14px;z-index:5;padding:10px 15px;border:1px solid #76cbd0;border-radius:10px;background:#132b35;color:#fff;font-weight:bold;font-size:15px}#settingsPanel{display:none;position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);padding:22px;border:2px solid #58cbd2;border-radius:16px;background:#10232d;box-shadow:0 12px 50px #000;color:#fff}#settingsPanel h2{margin:0 0 18px}#settingsPanel label{display:block;margin:16px 0}#settingsPanel input,#settingsPanel select{width:100%;margin-top:8px}#settingsPanel button{padding:10px 18px;border:0;border-radius:8px;background:#38aeb6;color:#06151a;font-weight:bold}#settingsPanel .row{display:flex;justify-content:space-between;align-items:center}#settingsPanel .row input{width:auto}#settingsPanel{touch-action:auto}#settingsPanel *{touch-action:auto}</style></head>
+<body><canvas id="game" width="1200" height="800" aria-label="Human Eater Survival game"></canvas><div id="hint">MOVE: touch and drag, WASD or arrow keys · ESC: pause · R: restart</div><button id="settingsBtn" type="button">⚙ Settings</button><section id="settingsPanel" aria-label="Game settings"><h2>Game Settings</h2><label class="row">Sound effects <input id="soundToggle" type="checkbox" checked></label><label>Sound volume <input id="volumeControl" type="range" min="0" max="100" value="55"></label><label>Difficulty <select id="difficultyControl"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label><button id="closeSettings" type="button">Save &amp; Close</button></section>
 <script>
 (()=>{
 "use strict";
@@ -9,7 +9,12 @@ const W=1200,H=800,canvas=document.getElementById("game"),ctx=canvas.getContext(
 for(const [key,file] of Object.entries({background:"background.png",human:"human.png",player:"player.png",zombie:"zombie.png",antidote:"antidote.png",shield:"shield.png"})){images[key]=new Image();images[key].src=file}
 const C={white:"#fff",red:"#f54555",green:"#37dc64",yellow:"#ffdc46",cyan:"#46dcf5"};
 const obstacles=[{x:170,y:245,w:95,h:18},{x:420,y:145,w:18,h:110},{x:720,y:270,w:130,h:18},{x:930,y:475,w:18,h:115},{x:350,y:590,w:150,h:18}];
-let player,humans,zombies,powers,particles,health,score,bites,poison,shield,elapsed,gameOver,paused,best,last=0,spawnZombie=0,spawnPower=0,pointer=null;
+let player,humans,zombies,powers,particles,health,score,bites,poison,shield,elapsed,gameOver,paused,best,last=0,spawnZombie=0,spawnPower=0,pointer=null,settingsOpen=false;
+let soundEnabled=true,soundVolume=0.55,difficulty="normal",audioContext=null;
+try{soundEnabled=localStorage.getItem("heSound")!=="off";soundVolume=Number(localStorage.getItem("heVolume")??55)/100;difficulty=localStorage.getItem("heDifficulty")||"normal"}catch{}
+const soundToggle=document.getElementById("soundToggle"),volumeControl=document.getElementById("volumeControl"),difficultyControl=document.getElementById("difficultyControl"),settingsPanel=document.getElementById("settingsPanel");
+soundToggle.checked=soundEnabled;volumeControl.value=Math.round(soundVolume*100);difficultyControl.value=difficulty;
+function playSound(kind){if(!soundEnabled||soundVolume<=0)return;try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;if(!audioContext)audioContext=new Audio();if(audioContext.state==="suspended")audioContext.resume();const now=audioContext.currentTime;const notes=kind==="collect"?[660,880]:kind==="bite"?[150,95]:kind==="power"?[520,780,1040]:kind==="over"?[330,220,110]:[440];notes.forEach((hz,i)=>{const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type=kind==="bite"?"sawtooth":"sine";osc.frequency.setValueAtTime(hz,now+i*.09);gain.gain.setValueAtTime(.0001,now+i*.09);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,soundVolume*.12),now+i*.09+.015);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.09+.13);osc.connect(gain);gain.connect(audioContext.destination);osc.start(now+i*.09);osc.stop(now+i*.09+.14)})}catch{}}
 try{best=Number(localStorage.getItem("humanEaterBest")||0)}catch{best=0}
 const rand=(a,b)=>a+Math.random()*(b-a),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function spawn(){let p;for(let i=0;i<30;i++){p={x:rand(65,W-65),y:rand(125,H-65)};if(!obstacles.some(o=>p.x>o.x-30&&p.x<o.x+o.w+30&&p.y>o.y-30&&p.y<o.y+o.h+30))return p}return p}
@@ -17,7 +22,7 @@ function reset(){player={x:W/2,y:H/2,r:25};humans=Array.from({length:12},()=>({.
 function burst(x,y,color){for(let i=0;i<14;i++)particles.push({x,y,vx:rand(-150,150),vy:rand(-150,150),life:.5,color})}
 function overlapRect(x,y,r,o){return x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h}
 function update(dt){
- if(gameOver||paused)return;elapsed+=dt;let dx=0,dy=0;
+ if(gameOver||paused||settingsOpen)return;elapsed+=dt;let dx=0,dy=0;
  if(keys.ArrowLeft||keys.a)dx--;if(keys.ArrowRight||keys.d)dx++;if(keys.ArrowUp||keys.w)dy--;if(keys.ArrowDown||keys.s)dy++;
  if(dx||dy){const n=Math.hypot(dx,dy);player.x+=dx/n*310*dt;player.y+=dy/n*310*dt}else if(pointer){player.x+=(pointer.x-player.x)*Math.min(1,9*dt);player.y+=(pointer.y-player.y)*Math.min(1,9*dt)}
  player.x=Math.max(32,Math.min(W-32,player.x));player.y=Math.max(115,Math.min(H-32,player.y));
@@ -26,15 +31,15 @@ function update(dt){
  let nx=h.x+Math.cos(h.angle)*h.speed*dt,ny=h.y+Math.sin(h.angle)*h.speed*dt;if(obstacles.some(o=>overlapRect(nx,ny,17,o)))h.angle+=Math.PI;else{h.x=nx;h.y=ny}
  if(h.x<30||h.x>W-30)h.angle=Math.PI-h.angle;if(h.y<110||h.y>H-30)h.angle=-h.angle;h.x=Math.max(30,Math.min(W-30,h.x));h.y=Math.max(110,Math.min(H-30,h.y))}
  for(const z of zombies){let d=Math.hypot(player.x-z.x,player.y-z.y)||1;z.x+=(player.x-z.x)/d*z.speed*dt;z.y+=(player.y-z.y)/d*z.speed*dt;z.life-=dt}zombies=zombies.filter(z=>z.life>0);
- if(score>=50&&zombies.length<7){spawnZombie+=dt;if(spawnZombie>1.2){zombies.push({...spawn(),speed:rand(85,130),life:12});spawnZombie=0}}
+ if(score>=50&&zombies.length<7){spawnZombie+=dt;if(spawnZombie>(difficulty==="easy"?1.8:difficulty==="hard"?.8:1.2)){const m=difficulty==="easy"?.8:difficulty==="hard"?1.25:1;zombies.push({...spawn(),speed:rand(85,130)*m,life:12});spawnZombie=0}}
  if(powers.length<3){spawnPower+=dt;if(spawnPower>8){powers.push({...spawn(),kind:Math.random()<.5?"antidote":"shield",phase:rand(0,7)});spawnPower=0}}
- for(let i=humans.length-1;i>=0;i--)if(dist(player,humans[i])<player.r+17){let h=humans[i];humans.splice(i,1);score+=10;burst(h.x,h.y,C.yellow);humans.push({...spawn(),speed:rand(65,115),angle:rand(0,7),turn:1})}
- for(let i=zombies.length-1;i>=0;i--)if(dist(player,zombies[i])<player.r+24){let z=zombies[i];zombies.splice(i,1);if(shield<=0){bites++;poison=4.5;health-=8}burst(z.x,z.y,C.green)}
+ for(let i=humans.length-1;i>=0;i--)if(dist(player,humans[i])<player.r+17){let h=humans[i];humans.splice(i,1);score+=10;playSound("collect");burst(h.x,h.y,C.yellow);humans.push({...spawn(),speed:rand(65,115),angle:rand(0,7),turn:1})}
+ for(let i=zombies.length-1;i>=0;i--)if(dist(player,zombies[i])<player.r+24){let z=zombies[i];zombies.splice(i,1);if(shield<=0){bites++;poison=4.5;health-=8;playSound("bite")}burst(z.x,z.y,C.green)}
  if(poison>0){if(shield<=0)health-=5*Math.min(dt,poison);poison=Math.max(0,poison-dt)}shield=Math.max(0,shield-dt);health=Math.max(0,health);
- for(let i=powers.length-1;i>=0;i--)if(dist(player,powers[i])<43){let p=powers[i];powers.splice(i,1);if(p.kind==="antidote"){poison=0;bites=Math.max(0,bites-1);burst(p.x,p.y,C.cyan)}else{shield=7;burst(p.x,p.y,C.green)}}
+ for(let i=powers.length-1;i>=0;i--)if(dist(player,powers[i])<43){let p=powers[i];powers.splice(i,1);playSound("power");if(p.kind==="antidote"){poison=0;bites=Math.max(0,bites-1);burst(p.x,p.y,C.cyan)}else{shield=7;burst(p.x,p.y,C.green)}}
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
  if(score>best){best=score;try{localStorage.setItem("humanEaterBest",String(best))}catch{}}
- if(health<=0||bites>=5)gameOver=true;
+ if(health<=0||bites>=5){gameOver=true;playSound("over")}
 }
 function drawImage(key,x,y,w,h){const im=images[key];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x-w/2,y-h/2,w,h);else{ctx.fillStyle=key==="zombie"?"#56b86c":key==="human"?"#e7c99b":"#3b8bd8";ctx.beginPath();ctx.arc(x,y,Math.min(w,h)/2,0,Math.PI*2);ctx.fill()}}
 function text(t,x,y,size,color,align){ctx.fillStyle=color||C.white;ctx.font="bold "+size+"px Arial";ctx.textAlign=align||"left";ctx.fillText(t,x,y)}
@@ -53,6 +58,9 @@ function render(){
  text("ANTIDOTE: clears poison + removes 1 bite",W-18,32,17,C.cyan,"right");text("SHIELD: blocks bites for 7 seconds",W-18,58,17,C.green,"right");text("ESC: Pause",W-18,84,17,C.white,"right");
  if(gameOver||paused){ctx.fillStyle="rgba(4,8,16,.82)";ctx.fillRect(0,0,W,H);text(gameOver?"GAME OVER!":"PAUSED",W/2,H/2-55,62,gameOver?C.red:C.yellow,"center");text("FINAL SCORE: "+score,W/2,H/2,28,C.white,"center");text("PRESS R OR TAP TO RESTART",W/2,H/2+58,22,C.yellow,"center")}
 }
+document.getElementById("settingsBtn").addEventListener("click",()=>{settingsOpen=true;settingsPanel.style.display="block"});
+document.getElementById("closeSettings").addEventListener("click",()=>{settingsOpen=false;settingsPanel.style.display="none";try{localStorage.setItem("heSound",soundEnabled?"on":"off");localStorage.setItem("heVolume",String(Math.round(soundVolume*100)));localStorage.setItem("heDifficulty",difficulty)}catch{}});
+soundToggle.addEventListener("change",()=>{soundEnabled=soundToggle.checked});volumeControl.addEventListener("input",()=>{soundVolume=Number(volumeControl.value)/100});difficultyControl.addEventListener("change",()=>{difficulty=difficultyControl.value});
 const keys={};function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(gameOver){reset();return}if(paused){paused=false;return}if(e.pointerType==="touch")pointer=point(e)});
 canvas.addEventListener("pointermove",e=>{if(e.pointerType==="touch")pointer=point(e)});canvas.addEventListener("pointerup",e=>{if(e.pointerType==="touch")pointer=null});
